@@ -64,13 +64,45 @@ python -m venv .venv
 # Run the deterministic smoke (no LLM call, no Fivetran creds needed)
 .venv/bin/python smoke.py
 
-# Run the test suite
+# Run the test suite (pytest)
 .venv/bin/pytest -q
 ```
+
+The core triage tests are plain `unittest.TestCase` classes with **no
+third-party dependencies**, so you can also run them against a bare
+interpreter without installing anything:
+
+```sh
+PYTHONPATH=src GEMINI_FIVETRAN_STUB=1 python -m unittest discover -s tests
+```
+
+(pytest collects the same `unittest.TestCase` classes, so both runners
+exercise the identical suite.)
 
 Stub mode is the default. The four tools return hand-written fixtures
 shaped exactly like the Fivetran MCP server's responses, so agent
 behavior is identical between stub and real mode.
+
+### Programmatic API (stub mode, no cloud)
+
+`ask(question, use_llm=False)` runs the deterministic tool chain and
+returns an `AgentResponse` with the rendered 5-section report in
+`final_text` — no Vertex AI, no Fivetran credentials:
+
+```python
+from gemini_fivetran_agent.runner import ask
+
+resp = ask("Why did the postgres_prod connector fail?")  # use_llm=False default
+print(resp.final_text)
+# STATUS: BROKEN postgres_prod - sync_state "error"
+# DIAGNOSIS: The most recent error event is sync_failure: "FATAL: ..." ...
+# IMPACT: ...
+# REMEDIATION: ...
+# NEXT STEP: ...
+```
+
+The package ships a `py.typed` marker, so type checkers (mypy, pyright)
+pick up its inline annotations when it is installed as a dependency.
 
 ## Real mode (live Fivetran MCP server + Vertex AI Gemini)
 
@@ -142,8 +174,9 @@ src/gemini_fivetran_agent/
 
 tests/
   conftest.py
-  test_tools.py
-  test_agent.py
+  test_tools.py            # the four tools, Fivetran-MCP-shaped fields
+  test_agent.py            # end-to-end triage contract (verbatim evidence)
+  test_runner_internals.py # renderer branches: PAUSED/healthy/extraction
 
 smoke.py        # end-to-end stub-mode smoke test
 main.py         # FastAPI entry for Cloud Run
